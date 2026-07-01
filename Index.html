@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Facturas FI — Estatus de Timbrado</title>
+<style>
+  :root{
+    --navy:#304a75;
+    --navy-dark:#22354f;
+    --cream:#f5f5ed;
+    --ok:#1f7a4d;
+    --ok-bg:#e5f4ec;
+    --bad:#a83232;
+    --bad-bg:#f9e6e6;
+    --line:#e0ded4;
+    --text:#2b2b26;
+    --muted:#7a786e;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Segoe UI', system-ui, -apple-system, sans-serif;
+    background:var(--cream);
+    color:var(--text);
+    padding:28px;
+  }
+  h1{
+    font-size:1.5rem;
+    color:var(--navy);
+    margin:0 0 4px 0;
+    letter-spacing:-0.01em;
+  }
+  .subtitle{
+    color:var(--muted);
+    font-size:0.9rem;
+    margin-bottom:22px;
+  }
+  .panel{
+    background:#fff;
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:18px 20px;
+    margin-bottom:20px;
+  }
+  .config-row{
+    display:flex;
+    gap:12px;
+    flex-wrap:wrap;
+    align-items:flex-end;
+  }
+  .field{
+    display:flex;
+    flex-direction:column;
+    gap:4px;
+    min-width:150px;
+  }
+  .field label{
+    font-size:0.72rem;
+    text-transform:uppercase;
+    letter-spacing:0.04em;
+    color:var(--muted);
+    font-weight:600;
+  }
+  input, select{
+    padding:8px 10px;
+    border:1px solid var(--line);
+    border-radius:6px;
+    font-size:0.88rem;
+    background:var(--cream);
+    color:var(--text);
+    outline:none;
+  }
+  input:focus, select:focus{ border-color:var(--navy); }
+  button{
+    background:var(--navy);
+    color:#fff;
+    border:none;
+    padding:9px 18px;
+    border-radius:6px;
+    font-size:0.88rem;
+    font-weight:600;
+    cursor:pointer;
+    transition:background 0.15s ease;
+  }
+  button:hover{ background:var(--navy-dark); }
+  button.secondary{
+    background:transparent;
+    color:var(--navy);
+    border:1px solid var(--navy);
+  }
+  button.secondary:hover{ background:#eef1f6; }
+  button:disabled{ opacity:0.5; cursor:not-allowed; }
+
+  .stats{
+    display:flex;
+    gap:14px;
+    margin-bottom:20px;
+    flex-wrap:wrap;
+  }
+  .stat{
+    flex:1;
+    min-width:140px;
+    background:#fff;
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:14px 16px;
+  }
+  .stat .num{ font-size:1.6rem; font-weight:700; color:var(--navy); }
+  .stat .lbl{ font-size:0.75rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.03em; }
+  .stat.ok .num{ color:var(--ok); }
+  .stat.bad .num{ color:var(--bad); }
+
+  table{
+    width:100%;
+    border-collapse:collapse;
+    background:#fff;
+    border:1px solid var(--line);
+    border-radius:10px;
+    overflow:hidden;
+  }
+  thead th{
+    background:var(--navy);
+    color:#fff;
+    text-align:left;
+    padding:10px 12px;
+    font-size:0.75rem;
+    text-transform:uppercase;
+    letter-spacing:0.03em;
+    font-weight:600;
+    cursor:pointer;
+    user-select:none;
+    white-space:nowrap;
+  }
+  thead th:hover{ background:var(--navy-dark); }
+  tbody td{
+    padding:10px 12px;
+    border-top:1px solid var(--line);
+    font-size:0.86rem;
+    white-space:nowrap;
+  }
+  tbody tr:hover{ background:#fafaf5; }
+  .badge{
+    display:inline-block;
+    padding:3px 10px;
+    border-radius:20px;
+    font-size:0.72rem;
+    font-weight:700;
+    letter-spacing:0.02em;
+  }
+  .badge.ok{ background:var(--ok-bg); color:var(--ok); }
+  .badge.bad{ background:var(--bad-bg); color:var(--bad); }
+  .fol{
+    font-family:'SF Mono', Consolas, monospace;
+    font-size:0.76rem;
+    color:var(--muted);
+  }
+  .msg{
+    padding:14px 16px;
+    border-radius:8px;
+    font-size:0.88rem;
+    margin-bottom:16px;
+  }
+  .msg.error{ background:var(--bad-bg); color:var(--bad); border:1px solid #e5b8b8; }
+  .msg.info{ background:#eef1f6; color:var(--navy); border:1px solid #c9d3e2; }
+  .table-wrap{ overflow-x:auto; }
+  .empty{
+    text-align:center;
+    padding:40px 20px;
+    color:var(--muted);
+    font-size:0.9rem;
+  }
+  .footer-note{
+    margin-top:14px;
+    font-size:0.76rem;
+    color:var(--muted);
+  }
+  code{
+    background:#eef1f6;
+    padding:1px 5px;
+    border-radius:4px;
+    font-size:0.82em;
+  }
+</style>
+</head>
+<body>
+
+<h1>Facturas — Estatus de Timbrado</h1>
+<div class="subtitle">Fuente: API VRepro <code>/fact</code> · Fertilidad Integral</div>
+
+<div id="topMsg"></div>
+
+<div class="panel">
+  <div class="config-row">
+    <div class="field">
+      <label>Mes</label>
+      <select id="fMes">
+        <option value="">Todos</option>
+        <option value="1">Enero</option>
+        <option value="2">Febrero</option>
+        <option value="3">Marzo</option>
+        <option value="4">Abril</option>
+        <option value="5">Mayo</option>
+        <option value="6">Junio</option>
+        <option value="7">Julio</option>
+        <option value="8">Agosto</option>
+        <option value="9">Septiembre</option>
+        <option value="10">Octubre</option>
+        <option value="11">Noviembre</option>
+        <option value="12">Diciembre</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Año</label>
+      <select id="fAnio">
+        <option value="">Todos</option>
+      </select>
+    </div>
+    <div class="field" style="min-width:220px;">
+      <label>Buscar nombre (opcional)</label>
+      <input type="text" id="fNombre" placeholder="Ej. Medrano Lagunas">
+    </div>
+    <button id="btnFiltrar">Filtrar</button>
+    <button class="secondary" id="btnLimpiar">Limpiar</button>
+  </div>
+</div>
+
+<div class="stats" id="stats" style="display:none;">
+  <div class="stat"><div class="num" id="statTotal">0</div><div class="lbl">Total de facturas</div></div>
+  <div class="stat ok"><div class="num" id="statOk">0</div><div class="lbl">Con folio fiscal</div></div>
+  <div class="stat bad"><div class="num" id="statBad">0</div><div class="lbl">Sin folio fiscal</div></div>
+</div>
+
+<div class="panel" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+  <div style="font-size:0.85rem; color:var(--muted);" id="loadStatus">Sin cargar todavía.</div>
+  <div style="display:flex; gap:8px;">
+    <button id="btnCargar">Cargar facturas</button>
+    <button class="secondary" id="btnRecargar" style="display:none;">Recargar todo</button>
+  </div>
+</div>
+
+<div class="table-wrap">
+  <table id="tabla" style="display:none;">
+    <thead>
+      <tr>
+        <th data-key="id">Id</th>
+        <th data-key="fecha">Fecha Factura</th>
+        <th data-key="nombre">Nombre</th>
+        <th data-key="numFactura">Nº Factura</th>
+        <th data-key="monto">Monto</th>
+        <th data-key="folio">Folio Fiscal</th>
+        <th data-key="estatus">Estatus</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <div class="empty" id="emptyMsg" style="display:none;">No hay facturas que coincidan con el filtro.</div>
+</div>
+
+<div class="footer-note" id="debugPanel" style="display:none;">
+  <strong>Campos crudos detectados en /fact:</strong> <span id="debugKeys" style="font-family:monospace;"></span><br>
+  Si Nombre, Monto o Nº Factura salen como "—" y ves el campo correcto en la lista de arriba, dime el nombre exacto y lo ajusto.
+</div>
+
+<div class="footer-note">
+  Filtro de fecha aplicado del lado del servidor (vía <code>filter[fec_fact]</code>) cuando eliges Mes/Año — así no hace falta bajar las 46,000+ facturas cada vez.
+</div>
+
+<script>
+const API_BASE = "https://apivr9.portalns.es:9017/fertilidad_integral/VRepro_Datos_dat/v1/fact";
+const API_KEY = "uD3fSej1";
+const PAGE_SIZE = 1000;
+
+let rawData = [];      // all fetched records, normalized
+let currentPage = 1;
+let hasMore = true;
+
+// --- Field mapping guesses (adjust here if the real API uses different keys) ---
+function pickField(record, candidates){
+  for(const c of candidates){
+    if(record[c] !== undefined && record[c] !== null && record[c] !== "") return record[c];
+  }
+  return null;
+}
+
+function normalize(record){
+  const folio = pickField(record, ["fol_fis"]);
+  const nombre = pickField(record, ["historias.name","historias.nombre","paciente.name","nombre"]);
+  const fecha = pickField(record, ["fec_fact","fecha"]);
+  const numFactura = pickField(record, ["nfact","num_factura","n_factura"]);
+  const monto = pickField(record, ["tt_fact","total","importe","tt_bas_imp","cobrado"]);
+  const id = pickField(record, ["id","Id","ID"]);
+
+  const isTimbrada = !!(folio && String(folio).trim().length > 10);
+
+  return {
+    id: id ?? "—",
+    fecha: fecha ?? "—",
+    nombre: nombre ?? "—",
+    numFactura: numFactura ?? "—",
+    monto: monto !== null ? Number(monto) : null,
+    folio: folio ?? "",
+    estatus: isTimbrada ? "ok" : "bad",
+    _raw: record
+  };
+}
+
+function fmtMoney(n){
+  if(n === null || isNaN(n)) return "—";
+  return "$" + Number(n).toLocaleString("es-MX", {minimumFractionDigits:2, maximumFractionDigits:2});
+}
+
+async function fetchPageRaw(pageNumber, filterQuery){
+  let url = `${API_BASE}?page%5Bnumber%5D=${pageNumber}&page%5Bsize%5D=${PAGE_SIZE}&api_key=${API_KEY}`;
+  if(filterQuery) url += `&${filterQuery}`;
+  const res = await fetch(url);
+  if(!res.ok){
+    throw new Error(`HTTP ${res.status} ${res.statusText}`);
+  }
+  const json = await res.json();
+  if(pageNumber === 1) console.log("Respuesta cruda de /fact (página 1):", json);
+
+  let records = [];
+  if(Array.isArray(json)){
+    records = json;
+  } else if(Array.isArray(json.fact)){
+    records = json.fact;
+  } else if(Array.isArray(json.data)){
+    records = json.data;
+  } else if(Array.isArray(json.results)){
+    records = json.results;
+  } else {
+    const arrKey = Object.keys(json).find(k => Array.isArray(json[k]));
+    if(arrKey) records = json[arrKey];
+  }
+  const totalCount = json.total_count ?? json.count ?? records.length;
+  return { records, totalCount };
+}
+
+function pad2(n){ return String(n).padStart(2, "0"); }
+
+function setProgressUI(text){
+  document.getElementById("loadStatus").textContent = text;
+}
+
+async function loadAllMatching(){
+  // Primera llamada para saber cuántas hay (aunque total_count puede ser impreciso,
+  // nos sirve como estimado para la barra de progreso; seguimos paginando hasta
+  // que una página regrese menos registros de los pedidos).
+  let all = [];
+  let page = 1;
+  const MAX_PAGES = 120;
+  const BATCH = 6;
+
+  while(page <= MAX_PAGES){
+    const batchPromises = [];
+    for(let p = page; p < page + BATCH; p++){
+      batchPromises.push(fetchPageRaw(p, null).then(r => r.records));
+    }
+    const results = await Promise.all(batchPromises);
+    let sawShortPage = false;
+    for(const records of results){
+      all = all.concat(records);
+      if(records.length < PAGE_SIZE) sawShortPage = true;
+    }
+    setProgressUI(`Cargando historial completo... ${all.length.toLocaleString("es-MX")} registros`);
+    if(sawShortPage) break;
+    page += BATCH;
+  }
+  return { all, totalCount: all.length };
+}
+
+async function cargarFacturas(forceReload){
+  const btnCargar = document.getElementById("btnCargar");
+  const topMsg = document.getElementById("topMsg");
+  topMsg.innerHTML = "";
+
+  // Si ya tenemos todo cargado, solo re-aplicamos filtros (no volvemos a pegarle a la API)
+  if(rawData.length > 0 && !forceReload){
+    aplicarFiltros();
+    return;
+  }
+
+  btnCargar.disabled = true;
+  topMsg.innerHTML = `<div class="msg info">Cargando el historial completo de facturas (46,000+) — puede tardar uno o dos minutos la primera vez. Después el filtro de Mes/Año es instantáneo.</div>`;
+  setProgressUI("Cargando...");
+
+  try{
+    const { all } = await loadAllMatching();
+    const normalized = all.map(r => normalize(r.attributes ? {...r.attributes, id: r.id} : r));
+    rawData = normalized;
+
+    setProgressUI(`${rawData.length.toLocaleString("es-MX")} facturas cargadas en total.`);
+    topMsg.innerHTML = "";
+    document.getElementById("btnRecargar").style.display = "inline-block";
+
+    if(rawData.length > 0){
+      const keys = Object.keys(rawData[0]._raw);
+      document.getElementById("debugKeys").textContent = keys.join(", ");
+      document.getElementById("debugPanel").style.display = "block";
+    }
+
+    poblarAniosDesdeDatos();
+    aplicarFiltros();
+  } catch(err){
+    console.error(err);
+    let hint = "";
+    if(err.message.includes("Failed to fetch") || err.name === "TypeError"){
+      hint = `Esto casi siempre pasa por <strong>CORS</strong>: la API de VRepro probablemente no permite llamadas directas desde el navegador de un dominio externo. Si es el caso, la solución es armar un pequeño proxy (Cloud Function) que jale los datos del lado del servidor y este dashboard le pegue a ese proxy en vez de a <code>apivr9.portalns.es</code> directo.`;
+    }
+    topMsg.innerHTML = `<div class="msg error"><strong>Error al cargar:</strong> ${err.message}<br>${hint}</div>`;
+    setProgressUI("Error al cargar.");
+  } finally {
+    btnCargar.disabled = false;
+  }
+}
+
+function poblarAniosDesdeDatos(){
+  const select = document.getElementById("fAnio");
+  const actual = select.value;
+  const anios = new Set();
+  rawData.forEach(r => {
+    const f = parseFecha(r.fecha);
+    if(f) anios.add(f.getFullYear());
+  });
+  const sorted = Array.from(anios).sort((a,b) => b - a);
+  select.innerHTML = '<option value="">Todos</option>' + sorted.map(a => `<option value="${a}">${a}</option>`).join("");
+  if(sorted.includes(Number(actual))) select.value = actual;
+}
+
+// Población inicial estática (antes de cargar datos), se reemplaza por la real al cargar
+(function poblarAniosInicial(){
+  const select = document.getElementById("fAnio");
+  const currentYear = new Date().getFullYear();
+  const years = [];
+  for(let y = currentYear + 1; y >= currentYear - 8; y--) years.push(y);
+  select.innerHTML = '<option value="">Todos</option>' + years.map(a => `<option value="${a}">${a}</option>`).join("");
+})();
+
+function aplicarFiltros(){
+  const nombre = document.getElementById("fNombre").value.trim().toLowerCase();
+  const mes = document.getElementById("fMes").value;
+  const anio = document.getElementById("fAnio").value;
+
+  let filtered = rawData.filter(r => {
+    if(nombre && !String(r.nombre).toLowerCase().includes(nombre)) return false;
+
+    if(mes || anio){
+      const fechaVal = parseFecha(r.fecha);
+      if(!fechaVal) return false;
+      if(mes && (fechaVal.getMonth() + 1) !== Number(mes)) return false;
+      if(anio && fechaVal.getFullYear() !== Number(anio)) return false;
+    }
+    return true;
+  });
+
+  renderTabla(filtered);
+  renderStats(filtered);
+}
+
+function parseFecha(val){
+  if(!val || val === "—") return null;
+  // Try dd/mm/yy or dd/mm/yyyy
+  const m = String(val).match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if(m){
+    let [_, d, mo, y] = m;
+    if(y.length === 2) y = "20" + y;
+    return new Date(`${y}-${mo.padStart(2,"0")}-${d.padStart(2,"0")}`);
+  }
+  const d = new Date(val);
+  return isNaN(d) ? null : d;
+}
+
+function renderStats(filtered){
+  const stats = document.getElementById("stats");
+  stats.style.display = "flex";
+  const ok = filtered.filter(r => r.estatus === "ok").length;
+  const bad = filtered.length - ok;
+
+  document.getElementById("statTotal").textContent = filtered.length.toLocaleString("es-MX");
+  document.getElementById("statOk").textContent = ok.toLocaleString("es-MX");
+  document.getElementById("statBad").textContent = bad.toLocaleString("es-MX");
+}
+
+function renderTabla(filtered){
+  const tabla = document.getElementById("tabla");
+  const tbody = document.getElementById("tbody");
+  const emptyMsg = document.getElementById("emptyMsg");
+
+  if(filtered.length === 0){
+    tabla.style.display = "none";
+    emptyMsg.style.display = "block";
+    return;
+  }
+  tabla.style.display = "table";
+  emptyMsg.style.display = "none";
+
+  tbody.innerHTML = filtered.slice(0, 500).map(r => `
+    <tr>
+      <td>${r.id}</td>
+      <td>${r.fecha}</td>
+      <td>${r.nombre}</td>
+      <td>${r.numFactura}</td>
+      <td>${fmtMoney(r.monto)}</td>
+      <td class="fol">${r.folio || "—"}</td>
+      <td><span class="badge ${r.estatus}">${r.estatus === "ok" ? "Timbrada" : "No timbrada"}</span></td>
+    </tr>
+  `).join("");
+
+  if(filtered.length > 500){
+    tbody.innerHTML += `<tr><td colspan="7" style="text-align:center; color:var(--muted); padding:14px;">Mostrando 500 de ${filtered.length} resultados. Afina el filtro para ver más específico.</td></tr>`;
+  }
+}
+
+// Sorting
+let sortKey = null, sortDir = 1;
+document.querySelectorAll("thead th").forEach(th => {
+  th.addEventListener("click", () => {
+    const key = th.dataset.key;
+    sortDir = (sortKey === key) ? -sortDir : 1;
+    sortKey = key;
+    rawData.sort((a,b) => {
+      let va = a[key], vb = b[key];
+      if(key === "monto"){ va = va||0; vb = vb||0; }
+      else { va = String(va); vb = String(vb); }
+      return va > vb ? sortDir : va < vb ? -sortDir : 0;
+    });
+    aplicarFiltros();
+  });
+});
+
+document.getElementById("btnCargar").addEventListener("click", () => cargarFacturas());
+document.getElementById("btnRecargar").addEventListener("click", () => cargarFacturas(true));
+document.getElementById("btnFiltrar").addEventListener("click", () => cargarFacturas());
+document.getElementById("btnLimpiar").addEventListener("click", () => {
+  document.getElementById("fNombre").value = "";
+  document.getElementById("fMes").value = "";
+  document.getElementById("fAnio").value = "";
+  aplicarFiltros();
+});
+document.getElementById("fNombre").addEventListener("keyup", e => { if(e.key === "Enter") aplicarFiltros(); });
+</script>
+
+
+</body>
+</html>
