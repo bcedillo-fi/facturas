@@ -220,6 +220,24 @@
       <label>Buscar nombre (opcional)</label>
       <input type="text" id="fNombre" placeholder="Ej. Medrano Lagunas">
     </div>
+    <div class="field" style="min-width:160px;">
+      <label>Nº Factura</label>
+      <input type="text" id="fNumFactura" placeholder="Ej. 01PG26002663">
+    </div>
+    <div class="field">
+      <label>Serie</label>
+      <select id="fSerie">
+        <option value="">Todas</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Estatus</label>
+      <select id="fEstatus">
+        <option value="">Todos</option>
+        <option value="ok">Con folio fiscal</option>
+        <option value="bad">Sin folio fiscal</option>
+      </select>
+    </div>
     <button id="btnFiltrar">Filtrar</button>
     <button class="secondary" id="btnLimpiar">Limpiar</button>
   </div>
@@ -290,6 +308,7 @@ function normalize(record){
   const numFactura = pickField(record, ["nfact","num_factura","n_factura"]);
   const monto = pickField(record, ["tt_fact","total","importe","tt_bas_imp","cobrado"]);
   const id = pickField(record, ["id","Id","ID"]);
+  const serie = pickField(record, ["ser_doc.id","serie","ser"]);
 
   const isTimbrada = !!(folio && String(folio).trim().length > 10);
 
@@ -300,6 +319,7 @@ function normalize(record){
     numFactura: numFactura ?? "—",
     monto: monto !== null ? Number(monto) : null,
     folio: folio ?? "",
+    serie: serie ?? "",
     estatus: isTimbrada ? "ok" : "bad",
     _raw: record
   };
@@ -344,28 +364,16 @@ function setProgressUI(text){
 }
 
 async function loadAllMatching(){
-  // Primera llamada para saber cuántas hay (aunque total_count puede ser impreciso,
-  // nos sirve como estimado para la barra de progreso; seguimos paginando hasta
-  // que una página regrese menos registros de los pedidos).
   let all = [];
   let page = 1;
   const MAX_PAGES = 120;
-  const BATCH = 6;
 
   while(page <= MAX_PAGES){
-    const batchPromises = [];
-    for(let p = page; p < page + BATCH; p++){
-      batchPromises.push(fetchPageRaw(p, null).then(r => r.records));
-    }
-    const results = await Promise.all(batchPromises);
-    let sawShortPage = false;
-    for(const records of results){
-      all = all.concat(records);
-      if(records.length < PAGE_SIZE) sawShortPage = true;
-    }
-    setProgressUI(`Cargando historial completo... ${all.length.toLocaleString("es-MX")} registros`);
-    if(sawShortPage) break;
-    page += BATCH;
+    const { records } = await fetchPageRaw(page, null);
+    all = all.concat(records);
+    setProgressUI(`Cargando historial completo... ${all.length.toLocaleString("es-MX")} registros (página ${page})`);
+    if(records.length < PAGE_SIZE) break; // última página
+    page++;
   }
   return { all, totalCount: all.length };
 }
@@ -388,9 +396,20 @@ async function cargarFacturas(forceReload){
   try{
     const { all } = await loadAllMatching();
     const normalized = all.map(r => normalize(r.attributes ? {...r.attributes, id: r.id} : r));
-    rawData = normalized;
 
-    setProgressUI(`${rawData.length.toLocaleString("es-MX")} facturas cargadas en total.`);
+    // Quitamos duplicados por id (puede pasar si la API repite registros entre páginas al pedir en paralelo)
+    const seen = new Set();
+    const deduped = [];
+    for(const rec of normalized){
+      const key = rec.id;
+      if(key !== "—" && seen.has(key)) continue;
+      seen.add(key);
+      deduped.push(rec);
+    }
+    const duplicadosRemovidos = normalized.length - deduped.length;
+    rawData = deduped;
+
+    setProgressUI(`${rawData.length.toLocaleString("es-MX")} facturas cargadas en total.${duplicadosRemovidos > 0 ? ` (${duplicadosRemovidos.toLocaleString("es-MX")} duplicados removidos)` : ""}`);
     topMsg.innerHTML = "";
     document.getElementById("btnRecargar").style.display = "inline-block";
 
@@ -401,6 +420,7 @@ async function cargarFacturas(forceReload){
     }
 
     poblarAniosDesdeDatos();
+    poblarSeriesDesdeDatos();
     aplicarFiltros();
   } catch(err){
     console.error(err);
@@ -413,6 +433,16 @@ async function cargarFacturas(forceReload){
   } finally {
     btnCargar.disabled = false;
   }
+}
+
+function poblarSeriesDesdeDatos(){
+  const select = document.getElementById("fSerie");
+  const actual = select.value;
+  const series = new Set();
+  rawData.forEach(r => { if(r.serie) series.add(r.serie); });
+  const sorted = Array.from(series).sort();
+  select.innerHTML = '<option value="">Todas</option>' + sorted.map(s => `<option value="${s}">${s}</option>`).join("");
+  if(sorted.includes(actual)) select.value = actual;
 }
 
 function poblarAniosDesdeDatos(){
@@ -439,11 +469,17 @@ function poblarAniosDesdeDatos(){
 
 function aplicarFiltros(){
   const nombre = document.getElementById("fNombre").value.trim().toLowerCase();
+  const numFactura = document.getElementById("fNumFactura").value.trim().toLowerCase();
+  const serie = document.getElementById("fSerie").value;
+  const estatus = document.getElementById("fEstatus").value;
   const mes = document.getElementById("fMes").value;
   const anio = document.getElementById("fAnio").value;
 
   let filtered = rawData.filter(r => {
     if(nombre && !String(r.nombre).toLowerCase().includes(nombre)) return false;
+    if(numFactura && !String(r.numFactura).toLowerCase().includes(numFactura)) return false;
+    if(serie && r.serie !== serie) return false;
+    if(estatus && r.estatus !== estatus) return false;
 
     if(mes || anio){
       const fechaVal = parseFecha(r.fecha);
@@ -534,11 +570,17 @@ document.getElementById("btnRecargar").addEventListener("click", () => cargarFac
 document.getElementById("btnFiltrar").addEventListener("click", () => cargarFacturas());
 document.getElementById("btnLimpiar").addEventListener("click", () => {
   document.getElementById("fNombre").value = "";
+  document.getElementById("fNumFactura").value = "";
+  document.getElementById("fSerie").value = "";
+  document.getElementById("fEstatus").value = "";
   document.getElementById("fMes").value = "";
   document.getElementById("fAnio").value = "";
   aplicarFiltros();
 });
 document.getElementById("fNombre").addEventListener("keyup", e => { if(e.key === "Enter") aplicarFiltros(); });
+document.getElementById("fNumFactura").addEventListener("keyup", e => { if(e.key === "Enter") aplicarFiltros(); });
+document.getElementById("fSerie").addEventListener("change", aplicarFiltros);
+document.getElementById("fEstatus").addEventListener("change", aplicarFiltros);
 </script>
 
 
