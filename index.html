@@ -230,6 +230,12 @@
         <option value="">Todas</option>
       </select>
     </div>
+    <div class="field" style="min-width:200px;">
+      <label>Doctor</label>
+      <select id="fDoctor">
+        <option value="">Todos</option>
+      </select>
+    </div>
     <div class="field">
       <label>Estatus</label>
       <select id="fEstatus">
@@ -264,6 +270,7 @@
         <th data-key="id">Id</th>
         <th data-key="fecha">Fecha Factura</th>
         <th data-key="nombre">Nombre</th>
+        <th data-key="doctor">Doctor</th>
         <th data-key="numFactura">Nº Factura</th>
         <th data-key="monto">Monto</th>
         <th data-key="folio">Folio Fiscal</th>
@@ -309,6 +316,7 @@ function normalize(record){
   const monto = pickField(record, ["tt_fact","total","importe","tt_bas_imp","cobrado"]);
   const id = pickField(record, ["id","Id","ID"]);
   const serie = pickField(record, ["ser_doc.id","serie","ser"]);
+  const doctor = pickField(record, ["profesionales.name","profesionales.nombre","doctor","medico"]);
 
   const isTimbrada = !!(folio && String(folio).trim().length > 10);
 
@@ -320,6 +328,7 @@ function normalize(record){
     monto: monto !== null ? Number(monto) : null,
     folio: folio ?? "",
     serie: serie ?? "",
+    doctor: doctor ?? "—",
     estatus: isTimbrada ? "ok" : "bad",
     _raw: record
   };
@@ -421,6 +430,7 @@ async function cargarFacturas(forceReload){
 
     poblarAniosDesdeDatos();
     poblarSeriesDesdeDatos();
+    poblarDoctoresDesdeDatos();
     aplicarFiltros();
   } catch(err){
     console.error(err);
@@ -433,6 +443,16 @@ async function cargarFacturas(forceReload){
   } finally {
     btnCargar.disabled = false;
   }
+}
+
+function poblarDoctoresDesdeDatos(){
+  const select = document.getElementById("fDoctor");
+  const actual = select.value;
+  const doctores = new Set();
+  rawData.forEach(r => { if(r.doctor && r.doctor !== "—") doctores.add(r.doctor); });
+  const sorted = Array.from(doctores).sort();
+  select.innerHTML = '<option value="">Todos</option>' + sorted.map(d => `<option value="${d}">${d}</option>`).join("");
+  if(sorted.includes(actual)) select.value = actual;
 }
 
 function poblarSeriesDesdeDatos(){
@@ -471,6 +491,7 @@ function aplicarFiltros(){
   const nombre = document.getElementById("fNombre").value.trim().toLowerCase();
   const numFactura = document.getElementById("fNumFactura").value.trim().toLowerCase();
   const serie = document.getElementById("fSerie").value;
+  const doctor = document.getElementById("fDoctor").value;
   const estatus = document.getElementById("fEstatus").value;
   const mes = document.getElementById("fMes").value;
   const anio = document.getElementById("fAnio").value;
@@ -479,6 +500,7 @@ function aplicarFiltros(){
     if(nombre && !String(r.nombre).toLowerCase().includes(nombre)) return false;
     if(numFactura && !String(r.numFactura).toLowerCase().includes(numFactura)) return false;
     if(serie && r.serie !== serie) return false;
+    if(doctor && r.doctor !== doctor) return false;
     if(estatus && r.estatus !== estatus) return false;
 
     if(mes || anio){
@@ -536,6 +558,7 @@ function renderTabla(filtered){
       <td>${r.id}</td>
       <td>${r.fecha}</td>
       <td>${r.nombre}</td>
+      <td>${r.doctor}</td>
       <td>${r.numFactura}</td>
       <td>${fmtMoney(r.monto)}</td>
       <td class="fol">${r.folio || "—"}</td>
@@ -544,7 +567,7 @@ function renderTabla(filtered){
   `).join("");
 
   if(filtered.length > 500){
-    tbody.innerHTML += `<tr><td colspan="7" style="text-align:center; color:var(--muted); padding:14px;">Mostrando 500 de ${filtered.length} resultados. Afina el filtro para ver más específico.</td></tr>`;
+    tbody.innerHTML += `<tr><td colspan="8" style="text-align:center; color:var(--muted); padding:14px;">Mostrando 500 de ${filtered.length} resultados. Afina el filtro para ver más específico.</td></tr>`;
   }
 }
 
@@ -572,6 +595,7 @@ document.getElementById("btnLimpiar").addEventListener("click", () => {
   document.getElementById("fNombre").value = "";
   document.getElementById("fNumFactura").value = "";
   document.getElementById("fSerie").value = "";
+  document.getElementById("fDoctor").value = "";
   document.getElementById("fEstatus").value = "";
   document.getElementById("fMes").value = "";
   document.getElementById("fAnio").value = "";
@@ -580,6 +604,7 @@ document.getElementById("btnLimpiar").addEventListener("click", () => {
 document.getElementById("fNombre").addEventListener("keyup", e => { if(e.key === "Enter") aplicarFiltros(); });
 document.getElementById("fNumFactura").addEventListener("keyup", e => { if(e.key === "Enter") aplicarFiltros(); });
 document.getElementById("fSerie").addEventListener("change", aplicarFiltros);
+document.getElementById("fDoctor").addEventListener("change", aplicarFiltros);
 document.getElementById("fEstatus").addEventListener("change", aplicarFiltros);
 </script>
 
