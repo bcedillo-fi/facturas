@@ -416,9 +416,13 @@ async function cargarFacturas(forceReload){
       deduped.push(rec);
     }
     const duplicadosRemovidos = normalized.length - deduped.length;
-    rawData = deduped;
 
-    setProgressUI(`${rawData.length.toLocaleString("es-MX")} facturas cargadas en total.${duplicadosRemovidos > 0 ? ` (${duplicadosRemovidos.toLocaleString("es-MX")} duplicados removidos)` : ""}`);
+    // Quitamos facturas en $0
+    const sinCeros = deduped.filter(r => r.monto !== 0 && r.monto !== null);
+    const cerosRemovidos = deduped.length - sinCeros.length;
+    rawData = sinCeros;
+
+    setProgressUI(`${rawData.length.toLocaleString("es-MX")} facturas cargadas en total.${duplicadosRemovidos > 0 ? ` (${duplicadosRemovidos.toLocaleString("es-MX")} duplicados removidos)` : ""}${cerosRemovidos > 0 ? ` (${cerosRemovidos.toLocaleString("es-MX")} en $0 excluidas)` : ""}`);
     topMsg.innerHTML = "";
     document.getElementById("btnRecargar").style.display = "inline-block";
 
